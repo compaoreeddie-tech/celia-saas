@@ -220,6 +220,15 @@
     return Number(data);
   }
   window.CELIA_bump = rpcBump;
+  /* SaaS : espace vendeur et abonnement */
+  const rpcErr = async (error, data) => { let m = data?.error; if (error) { m = error.message; try { const j = await error.context?.json?.(); if (j?.error) m = j.error; } catch (_) {} } return m; };
+  window.CELIA_isVendor = () => !!profile?.is_vendor;
+  window.CELIA_subscription = async () => { const { data, error } = await sb.rpc('mon_abonnement'); if (error) throw error; return data; };
+  window.CELIA_vendor = {
+    async list() { const { data, error } = await sb.rpc('vendeur_organisations'); if (error) throw error; return data || []; },
+    async update(o) { const { error } = await sb.rpc('vendeur_maj_organisation', { p_id: o.id, p_name: o.name, p_status: o.status, p_ends: o.endsAt || null, p_note: o.note || '' }); if (error) throw error; },
+    async createOrg(b) { const { data, error } = await sb.functions.invoke('gerer-utilisateurs', { body: { action: 'create_org', ...b } }); const m = await rpcErr(error, data); if (m) throw new Error(m); return data; },
+  };
   /* Code équipement déjà porté par un autre appareil ? (copie locale, puis serveur) */
   async function codeTaken(code, exceptId) {
     if (!code) return false;
