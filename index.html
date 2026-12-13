@@ -6,6 +6,7 @@
 <title>CELIA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script>try{var th=localStorage.getItem('theme');if(th==='light'||th==='dark')document.documentElement.dataset.theme=th}catch(e){}</script>
 <style>
 /* VOICE: outil de travail calme et sûr, comme un registre administratif bien tenu.
    IDEA: le bordereau de transmission qui circule de bureau en bureau, tamponné à chaque étape.
@@ -36,6 +37,8 @@ header{background:var(--green);color:#fff;padding:18px max(4vw,16px) 0;position:
 .top{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
 .top h1{font-size:clamp(24px,3.2vw,34px)}
 .who{font-size:14px;color:var(--lime);text-align:right}
+.who{position:relative}.profbtn{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 6px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;font:600 14px/1 inherit;cursor:pointer;min-height:40px}.profbtn:hover,.profbtn[aria-expanded=true]{background:rgba(255,255,255,.14)}.av{width:28px;height:28px;border-radius:50%;background:var(--lime);color:#10201b;display:inline-flex;align-items:center;justify-content:center;font-weight:800}
+.profmenu{position:absolute;right:0;top:calc(100% + 8px);z-index:70;min-width:250px;max-width:calc(100vw - 32px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.28);text-align:left;display:flex;flex-direction:column;gap:8px}.profmenu[hidden]{display:none}.pm-id{padding-bottom:8px;border-bottom:1px solid var(--line);font-size:14px}.pm-roles{font-size:12.5px;color:var(--mute);margin-top:3px}.profmenu .btn{justify-content:center;width:100%}
 nav{display:flex;gap:4px;overflow-x:auto;margin-top:18px}
 nav a{flex:none;color:#C5E1A5;text-decoration:none;padding:12px 16px;border-radius:10px 10px 0 0;font-weight:600;font-size:15px}
 nav a.on{background:var(--bg);color:var(--ink)}
@@ -145,7 +148,7 @@ html{overflow-x:clip}
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>')</script>
 <script>window.supabase||document.write('<script src="https://fastly.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>')</script>
 <script src="config.js"></script>
-<script src="shim.js?v=4"></script>
+<script src="shim.js?v=5"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -251,14 +254,68 @@ const relance=()=>Number(set().kpi.relance)||3;
 const stuck=e=>!closed(e)&&!waitAcq(e)&&days(Date.now()-lastAt(e))>relance();
 const waitAcq=e=>!closed(e)&&e.step===N-1;
 function todo(){return S.exps.filter(e=>{const st=nextStep(e);return st&&st.n!==N&&!blockReason(e,st)})}
+const isVendor=()=>!!(window.CELIA_isVendor&&window.CELIA_isVendor());
+const pwGen=()=>{const cs='abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';return Array.from(crypto.getRandomValues(new Uint32Array(10)),x=>cs[x%cs.length]).join('')};
+const slug=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,30);
+const subBlocked=()=>!!(S.sub&&!isVendor()&&(S.sub.status==='suspendu'||(S.sub.endsAt&&String(S.sub.endsAt)<today())));
+async function loadVend(){try{S.vend=await window.CELIA_vendor.list()}catch(e){toast('Lecture impossible : '+(e?.message||e));S.vend=S.vend||[]}S.vendLoading=false;render(true)}
+function vVendeur(){
+ if(!S.vend){$('#main').innerHTML='<div class="empty"><span class="spin"></span> Chargement des organisations…</div>';if(!S.vendLoading){S.vendLoading=true;loadVend()}return}
+ const td=today(),rows=S.vend;
+ const etat=o=>o.status==='suspendu'?'<span class="pill ko">Suspendu</span>':(o.endsAt&&String(o.endsAt)<td?'<span class="pill ko">Échu</span>':'<span class="pill">Actif</span>');
+ $('#main').innerHTML=`<h2>Espace vendeur</h2><p class="lead">Vos clients : état de l’abonnement et comptes. Vous ne voyez jamais le contenu de leurs données.</p>
+ <div class="bar"><button class="btn pri" id="vnew">Nouvelle organisation</button><button class="btn" id="vrefresh">Actualiser</button></div>
+ ${rows.length?`<table class="stack"><thead><tr><th>Organisation</th><th>État</th><th>Fin d’abonnement</th><th>Administrateur</th><th>Comptes</th><th>Expressions</th><th>Dernière activité</th><th></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.name)}</b><br><span class="note">${esc(o.id)}</span></td><td>${etat(o)}</td><td>${fmtD(o.endsAt)}</td><td>${esc((o.admins||[]).join(', ')||'—')}</td><td>${o.users}</td><td>${o.expressions}</td><td>${o.lastAt?fmtT(Date.parse(o.lastAt)):'—'}</td><td><button class="btn sm" data-vedit="${esc(o.id)}">Modifier</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucune organisation.</div>'}`;
+ $('#vnew').onclick=askNewOrg;$('#vrefresh').onclick=()=>{S.vend=null;render(true)};
+ document.querySelectorAll('[data-vedit]').forEach(b=>b.onclick=()=>askEditOrg(b.dataset.vedit))}
+function askEditOrg(id){const o=(S.vend||[]).find(x=>x.id===id);if(!o)return;const fixed=id==='main';
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="feo" autocomplete="off"><h2 style="font-size:22px">${esc(o.name)}</h2>
+ <label>Nom<input name="oname" required maxlength="120" value="${esc(o.name)}"></label>
+ <label>État<select name="ostat" ${fixed?'disabled':''}><option value="actif" ${o.status==='actif'?'selected':''}>Actif</option><option value="suspendu" ${o.status==='suspendu'?'selected':''}>Suspendu (accès coupé)</option></select></label>
+ <label>Fin d’abonnement<input name="oends" type="date" value="${esc(o.endsAt||'')}"></label>
+ <label>Note (paiement reçu, contact…)<textarea name="onote" rows="3" maxlength="500">${esc(o.note||'')}</textarea></label>
+ <p class="note">Laisser la date vide : pas de fin. Une organisation suspendue ou échue n’a plus accès à ses données, qui restent conservées.</p>
+ <div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" id="feobtn">Enregistrer</button></div></form></div>`);
+ $('#feo').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);const b=$('#feobtn');b.disabled=true;
+  try{await window.CELIA_vendor.update({id,name:String(fd.get('oname')),status:fixed?'actif':String(fd.get('ostat')),endsAt:String(fd.get('oends')||'')||null,note:String(fd.get('onote')||'')});S.vend=null;closeLayer();toast('Organisation mise à jour');render(true)}
+  catch(err){toast('Enregistrement refusé : '+(err?.message||err));b.disabled=false}}}
+function askNewOrg(){const d=new Date();d.setFullYear(d.getFullYear()+1);const ends=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fno" autocomplete="off"><h2 style="font-size:22px">Nouvelle organisation</h2>
+ <label>Nom de la clinique<input name="orgname" required maxlength="120"></label>
+ <label>Identifiant (3 à 31 lettres minuscules, chiffres, tirets)<input name="orgid" required pattern="[a-z0-9][a-z0-9\-]{2,30}" maxlength="31"></label>
+ <label>Nom de l’administrateur<input name="aname" required maxlength="120"></label>
+ <label>Adresse e-mail de l’administrateur<input name="aemail" type="email" required></label>
+ <label>Mot de passe provisoire<input name="apw" required minlength="8" value="${pwGen()}"></label>
+ <label>Fin d’abonnement<input name="oends" type="date" value="${ends}"></label>
+ <p class="note">L’administrateur change ce mot de passe à sa première connexion. Il crée ensuite ses services et ses collègues.</p>
+ <div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" id="fnobtn">Créer l’organisation</button></div></form></div>`);
+ const f=$('#fno');let edited=false;f.elements.namedItem('orgname').oninput=e=>{if(!edited)f.elements.namedItem('orgid').value=slug(e.target.value)};f.elements.namedItem('orgid').oninput=()=>{edited=true};
+ f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f);const b=$('#fnobtn');b.disabled=true;b.textContent='Création…';
+  const body={org_id:String(fd.get('orgid')).trim(),org_name:String(fd.get('orgname')).trim(),admin_name:String(fd.get('aname')).trim(),email:String(fd.get('aemail')).trim(),password:String(fd.get('apw')),ends_at:String(fd.get('oends')||'')};
+  try{const r=await window.CELIA_vendor.createOrg(body);S.vend=null;showOrgCreated(body,r)}
+  catch(err){toast('Création refusée : '+(err?.message||err));b.disabled=false;b.textContent='Créer l’organisation'}}}
+function showOrgCreated(b,r){const txt=`Bonjour ${b.admin_name},\n\nVotre espace CELIA « ${b.org_name} » est prêt.\n\nAdresse : ${APP_URL}\nIdentifiant : ${b.email}\nMot de passe provisoire : ${b.password}\n\nVous choisirez votre propre mot de passe à la première connexion.`;
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><div class="modal form" role="dialog" aria-label="Organisation créée"><h2 style="font-size:22px">Organisation créée</h2>
+ <p class="note"><b>${esc(b.org_name)}</b> est créée. Transmettez ces informations à l’administrateur : le mot de passe ne sera plus affiché.${r?.warning?'<br>'+esc(r.warning):''}</p>
+ <textarea rows="8" readonly style="width:100%">${esc(txt)}</textarea>
+ <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><a class="btn pri" style="text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">WhatsApp</a><button class="btn" type="button" id="ocp">Copier le message</button><button class="btn" type="button" data-close>Fermer</button></div></div></div>`);
+ $('#ocp').onclick=async()=>{try{await navigator.clipboard.writeText(txt);toast('Message copié')}catch(_){toast('Copie impossible, sélectionnez le texte')}};render(true)}
+function themeDark(){const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
 function render(fromData){
  const v=view(),r=[...myRoles()];if(v!=='parametres')S.svEdit=null;
  const tu=testUser(),tus=set().testUsers||[];const covering=Object.entries(set().users||{}).filter(([k,u])=>!tu&&k!==S.uid&&u.delegate===S.uid&&u.absentUntil>=today());
- $('#who').innerHTML=`${false&&tus.length?`<label style="color:var(--lime);font-size:13px">Agir en tant que<select id="actas" style="margin-top:4px;min-width:220px;font-size:15px;padding:6px 10px;color:#10201b;background:#fff"><option value="">Moi (${esc(S.names[S.uid]||'')})</option>${tus.map(u=>`<option value="${esc(u.id)}" ${S.actAs===u.id?'selected':''}>${esc(u.name)} (test)</option>`).join('')}</select></label>`:`<b>${esc(set().users?.[S.uid]?.name||S.names[S.uid]||'')}</b>`}<div style="margin-top:6px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button id="snd" class="btn sm" style="background:transparent;color:var(--lime);border-color:rgba(230,245,200,.4)" aria-pressed="${S.sound?'true':'false'}">${S.sound?'Son activé':'Son coupé'}</button><button id="logout" class="btn sm" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.55)" aria-label="Se déconnecter">Se déconnecter</button></div><div style="margin-top:4px">${tu?'<span class="pill ko" style="background:var(--coral);color:#fff">Mode test</span> ':''}${r.filter(x=>!(tu&&x==='admin')).map(x=>esc(ROLES[x])).join(' · ')||'Aucun rôle attribué'}${covering.length?`<br><span style="font-size:12px">Suppléant de ${covering.map(([k,u])=>esc(nm(k))+' jusqu’au '+fmtD(u.absentUntil)).join(', ')}</span>`:''}</div>`;
+ const pn=set().users?.[S.uid]?.name||S.names[S.uid]||'';const rl=r.filter(x=>!(tu&&x==='admin')).map(x=>esc(ROLES[x])).join(' · ')||'Aucun rôle attribué';
+ $('#who').innerHTML=`<button id="prof" class="profbtn" aria-haspopup="true" aria-expanded="${S.profOpen?'true':'false'}" aria-controls="profmenu"><span class="av" aria-hidden="true">${esc((pn.trim()[0]||'?').toUpperCase())}</span><span class="pn">Profil</span><span aria-hidden="true">▾</span></button><div id="profmenu" class="profmenu" role="menu" ${S.profOpen?'':'hidden'}><div class="pm-id"><b>${esc(pn)}</b><div class="pm-roles">${tu?'<span class="pill ko" style="background:var(--coral);color:#fff">Mode test</span> ':''}${rl}</div>${S.sub&&S.sub.endsAt?`<div class="pm-roles">Abonnement jusqu’au ${fmtD(S.sub.endsAt)}</div>`:''}${covering.length?`<div class="pm-roles">Suppléant de ${covering.map(([k,u])=>esc(nm(k))+' jusqu’au '+fmtD(u.absentUntil)).join(', ')}</div>`:''}</div><button id="snd" class="btn sm" role="menuitem" aria-pressed="${S.sound?'true':'false'}">${S.sound?'Son activé':'Son coupé'}</button><button id="thm" class="btn sm" role="menuitem">${themeDark()?'☀ Mode clair':'☾ Mode sombre'}</button><button id="logout" class="btn sm bad" role="menuitem">Se déconnecter</button></div>`;
  const as=$('#actas');if(as)as.onchange=()=>{S.actAs=as.value||null;try{sessionStorage.setItem('actAs',S.actAs||'')}catch(_){}S.seen=null;render();watchNew(true)};
+ const tb=$('#thm');if(tb)tb.onclick=()=>{const n=themeDark()?'light':'dark';document.documentElement.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(_){}render(true)};
+ const pb=$('#prof');if(pb)pb.onclick=ev=>{ev.stopPropagation();S.profOpen=!S.profOpen;$('#profmenu').hidden=!S.profOpen;pb.setAttribute('aria-expanded',S.profOpen?'true':'false')};
+ if(!window.__profClose){window.__profClose=1;const shut=()=>{if(!S.profOpen)return;S.profOpen=false;const m=$('#profmenu');if(m)m.hidden=true;const b=$('#prof');if(b)b.setAttribute('aria-expanded','false')};document.addEventListener('click',ev=>{if(ev.target.isConnected&&!ev.target.closest('#who'))shut()});document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){const o=S.profOpen;shut();if(o)$('#prof')?.focus()}})}
  const lo=$('#logout');if(lo)lo.onclick=()=>{if(window.CELIA_logout)window.CELIA_logout();else window.SB?.auth.signOut()};
  const sb=$('#snd');if(sb)sb.onclick=()=>{S.sound=!S.sound;try{localStorage.setItem('sound',S.sound?'1':'0')}catch(_){}if(S.sound){unlockAudio();beep()}render(true)};
 
+ if(S.sub===undefined&&window.CELIA_subscription){S.sub=null;window.CELIA_subscription().then(x=>{S.sub=x||{};render(true)}).catch(()=>{S.sub={}})}
+ if(isVendor()){$('#nav').innerHTML='';vVendeur();return}
+ if(subBlocked()){$('#nav').innerHTML='';$('#main').innerHTML=`<div class="empty" style="max-width:520px;margin:40px auto"><h2>${S.sub.status==='suspendu'?'Abonnement suspendu':'Abonnement échu'}</h2><p>L’accès aux données de <b>${esc(S.sub.name)}</b> est interrompu. Contactez le fournisseur de CELIA pour renouveler l’abonnement : vos données sont conservées.</p></div>`;return}
  const n=todo().length,na=S.exps.filter(waitAcq).length; document.title=(n+na?'('+(n+na)+') ':'')+'CELIA';
  $('#nav').innerHTML=VIEWS.filter(allowed).sort((a,b)=>techOnly()?techViews().indexOf(a[0])-techViews().indexOf(b[0]):0).map(x=>`<a href="#${x[0]}" class="${x[0]===v?'on':''}">${viewLabel(x)}${x[0]==='a-traiter'&&n?`<span class="badge">${n}</span>`:''}${x[0]==='acquisitions'&&na?`<span class="badge" style="background:var(--lime);color:#1B5E20">${na}</span>`:''}</a>`).join('');
  const home=techOnly()?'nouvelle':'a-traiter';S.trail=S.trail||[];if(S.trail[S.trail.length-1]!==v)S.trail.push(v);if(S.trail.length>30)S.trail.shift();
