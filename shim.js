@@ -227,6 +227,9 @@
   window.CELIA_vendor = {
     async list() { const { data, error } = await sb.rpc('vendeur_organisations'); if (error) throw error; return data || []; },
     async update(o) { const { error } = await sb.rpc('vendeur_maj_organisation', { p_id: o.id, p_name: o.name, p_status: o.status, p_ends: o.endsAt || null, p_note: o.note || '' }); if (error) throw error; },
+    async pay(o) { const { data, error } = await sb.rpc('vendeur_enregistrer_paiement', { p_org: o.org, p_plan: o.plan, p_moyen: o.moyen || '', p_reference: o.reference || '', p_email: o.email || '' }); if (error) throw error; return data; },
+    async payments(id) { const { data, error } = await sb.rpc('vendeur_paiements', { p_org: id }); if (error) throw error; return data || []; },
+    async invoice(id, opts = {}) { const { data, error } = await sb.functions.invoke('abonnement', { body: { action: 'facture', id, ...opts } }); const m = await rpcErr(error, data); if (m) throw new Error(m); return data; },
     async createOrg(b) { const { data, error } = await sb.functions.invoke('gerer-utilisateurs', { body: { action: 'create_org', ...b } }); const m = await rpcErr(error, data); if (m) throw new Error(m); return data; },
   };
   /* Code équipement déjà porté par un autre appareil ? (copie locale, puis serveur) */
