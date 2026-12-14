@@ -265,9 +265,30 @@ function vVendeur(){
  const etat=o=>o.status==='suspendu'?'<span class="pill ko">Suspendu</span>':(o.endsAt&&String(o.endsAt)<td?'<span class="pill ko">Échu</span>':'<span class="pill">Actif</span>');
  $('#main').innerHTML=`<h2>Espace vendeur</h2><p class="lead">Vos clients : état de l’abonnement et comptes. Vous ne voyez jamais le contenu de leurs données.</p>
  <div class="bar"><button class="btn pri" id="vnew">Nouvelle organisation</button><button class="btn" id="vrefresh">Actualiser</button></div>
- ${rows.length?`<table class="stack"><thead><tr><th>Organisation</th><th>État</th><th>Fin d’abonnement</th><th>Administrateur</th><th>Comptes</th><th>Expressions</th><th>Dernière activité</th><th></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.name)}</b><br><span class="note">${esc(o.id)}</span></td><td>${etat(o)}</td><td>${fmtD(o.endsAt)}</td><td>${esc((o.admins||[]).join(', ')||'—')}</td><td>${o.users}</td><td>${o.expressions}</td><td>${o.lastAt?fmtT(Date.parse(o.lastAt)):'—'}</td><td><button class="btn sm" data-vedit="${esc(o.id)}">Modifier</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucune organisation.</div>'}`;
+ ${rows.length?`<table class="stack"><thead><tr><th>Organisation</th><th>État</th><th>Fin d’abonnement</th><th>Administrateur</th><th>Comptes</th><th>Expressions</th><th>Dernière activité</th><th></th><th></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.name)}</b><br><span class="note">${esc(o.id)}</span></td><td>${etat(o)}</td><td>${fmtD(o.endsAt)}</td><td>${esc((o.admins||[]).join(', ')||'—')}</td><td>${o.users}</td><td>${o.expressions}</td><td>${o.lastAt?fmtT(Date.parse(o.lastAt)):'—'}</td><td><button class="btn sm" data-vedit="${esc(o.id)}">Modifier</button></td><td>${o.exempt?'<span class="note">Exemptée</span>':`<button class="btn sm pri" data-vpay="${esc(o.id)}">Paiement</button>`}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucune organisation.</div>'}`;
  $('#vnew').onclick=askNewOrg;$('#vrefresh').onclick=()=>{S.vend=null;render(true)};
- document.querySelectorAll('[data-vedit]').forEach(b=>b.onclick=()=>askEditOrg(b.dataset.vedit))}
+ document.querySelectorAll('[data-vedit]').forEach(b=>b.onclick=()=>askEditOrg(b.dataset.vedit));document.querySelectorAll('[data-vpay]').forEach(b=>b.onclick=()=>askPay(b.dataset.vpay))}
+const MOYENS=['Espèces','Virement bancaire','Orange Money','Moov Money','Coris Money','Chèque','Autre'];
+function openInvoice(html){const w=window.open(URL.createObjectURL(new Blob([html],{type:'text/html'})),'_blank');if(!w)toast('Autorisez les fenêtres pour voir la facture')}
+function askPay(id){const o=(S.vend||[]).find(x=>x.id===id);if(!o)return;
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fpay" autocomplete="off"><h2 style="font-size:22px">Paiement : ${esc(o.name)}</h2>
+ <p class="note">Enregistrez un paiement reçu. L’abonnement est prolongé et une facture WENATECH est créée. Fin actuelle : ${fmtD(o.endsAt)}.</p>
+ <label>Formule<select name="plan"><option value="mensuel">Mensuel</option><option value="annuel">Annuel (avec remise)</option></select></label>
+ <label>Moyen de paiement<select name="moyen">${MOYENS.map(m=>`<option>${esc(m)}</option>`).join('')}</select></label>
+ <label>Référence (numéro de transaction, de reçu…)<input name="ref" maxlength="80"></label>
+ <label>E-mail du client (pour la facture)<input name="email" type="email" value="${esc((o.admins||[])[0]||'')}"></label>
+ <div id="pres"></div>
+ <div class="acts"><button type="button" class="btn" data-close>Fermer</button><button class="btn pri" id="paybtn">Enregistrer le paiement</button></div>
+ <h3 style="font-size:16px;margin:16px 0 6px">Paiements précédents</h3><div id="phist"><span class="spin"></span></div></form></div>`);
+ const hist=async()=>{try{const L=await window.CELIA_vendor.payments(id);$('#phist').innerHTML=L.length?`<table class="stack"><tbody>${L.map(p=>`<tr><td>${fmtD(p.at)}</td><td>${p.plan==='annuel'?'Annuel':'Mensuel'}</td><td>${fmtM(p.montant)}</td><td>${esc(p.facture||'')}</td><td><button type="button" class="btn sm" data-pinv="${esc(p.id)}">Facture</button> <button type="button" class="btn sm" data-pmail="${esc(p.id)}" data-pemail="${esc(p.email||'')}">E-mail</button></td></tr>`).join('')}</tbody></table>`:'<p class="note">Aucun paiement enregistré.</p>';
+   document.querySelectorAll('[data-pinv]').forEach(b=>b.onclick=async()=>{try{const r=await window.CELIA_vendor.invoice(b.dataset.pinv);openInvoice(r.html)}catch(e){toast('Facture indisponible : '+(e?.message||e))}});
+   document.querySelectorAll('[data-pmail]').forEach(b=>b.onclick=async()=>{const f=$('#fpay');const to=String(f.elements.namedItem('email').value||b.dataset.pemail||'').trim();if(!to){toast('Saisissez l’e-mail du client');return}b.disabled=true;
+     try{const r=await window.CELIA_vendor.invoice(b.dataset.pmail,{envoyer:true,email:to});toast(r?.mail?.sent?'Facture envoyée à '+to:'Envoi impossible : '+(r?.mail?.raison||'e-mail non configuré'))}catch(e){toast('Envoi refusé : '+(e?.message||e))}b.disabled=false})}
+  catch(e){$('#phist').innerHTML='<p class="note">Lecture impossible : '+esc(e?.message||e)+'</p>'}};hist();
+ $('#fpay').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);const b=$('#paybtn');b.disabled=true;
+  try{const r=await window.CELIA_vendor.pay({org:id,plan:String(fd.get('plan')),moyen:String(fd.get('moyen')),reference:String(fd.get('ref')||''),email:String(fd.get('email')||'')});
+   S.vend=null;$('#pres').innerHTML=`<p class="note" style="color:#2E7D32"><b>Paiement enregistré.</b> Facture ${esc(r.facture||'')}, abonnement jusqu’au ${fmtD(r.au)}.</p>`;toast('Paiement enregistré');hist();b.disabled=false;loadVend()}
+  catch(err){toast('Enregistrement refusé : '+(err?.message||err));b.disabled=false}}}
 function askEditOrg(id){const o=(S.vend||[]).find(x=>x.id===id);if(!o)return;const fixed=id==='main';
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="feo" autocomplete="off"><h2 style="font-size:22px">${esc(o.name)}</h2>
  <label>Nom<input name="oname" required maxlength="120" value="${esc(o.name)}"></label>
